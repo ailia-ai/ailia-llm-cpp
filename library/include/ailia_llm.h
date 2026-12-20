@@ -314,13 +314,13 @@ struct AILIALLM;
 
 /**
  * \~japanese
- * @brief 利用可能な計算環境(CPU, GPU, HTP (QNN))の数を取得します
+ * @brief 利用可能な計算環境（CPU、GPU、HTP (QNN)、Neuron Adapter）の数を取得します。
  * @param env_count 計算環境情報の数の格納先
  * @return
  *   成功した場合は \ref AILIA_LLM_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
- * @brief Gets the number of available computational environments (CPU, GPU, HTP (QNN)).
+ * @brief Gets the number of available compute backends (CPU, GPU, HTP (QNN), Neuron Adapter).
  * @param env_count The storage location of the number of computational environment information
  * @return
  *   If this function is successful, it returns  \ref AILIA_LLM_STATUS_SUCCESS , or an error code otherwise.
@@ -329,14 +329,14 @@ AILIA_LLM_API int ailiaLLMGetBackendCount(unsigned int* env_count);
 
 /**
  * \~japanese
- * @brief 計算環境の一覧を取得します
+ * @brief 指定したインデックスの計算環境名を取得します。
  * @param env 計算環境名の格納先（ライブラリがロードされている間有効）
  * @param env_idx 計算環境情報のインデックス(0～ ailiaLLMGetBackendCount() -1)
  * @return
  *   成功した場合は \ref AILIA_LLM_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
- * @brief Gets the list of computational environments.
+ * @brief Gets the compute backend name at the specified index.
  * @param env Storage for the environment name (valid while the library remains loaded)
  * @param env_idx The index of the computational environment information (0 to  ailiaLLMGetBackendCount() -1)
  * @return
@@ -365,14 +365,18 @@ AILIA_LLM_API int ailiaLLMGetBackendDeviceName(const char** name, unsigned int e
  * @param llm LLMインスタンス
  * @param backend_idx ailiaLLMGetBackendCount/Nameで列挙したデバイスのインデックス
  * @return 成功時はAILIA_LLM_STATUS_SUCCESS。モデルを開いた後はAILIA_LLM_STATUS_INVALID_STATE。
- * @details 未指定の場合はモデル形式から自動選択します。HTP (QNN)は.qnn専用です。CPU/GPUを明示選択した場合は.qnnを開けません。切り替えるには新しいインスタンスでモデルを開き直してください。
+ * @details 未指定の場合はモデル形式から自動選択します。明示的に選ぶ場合は、
+ *   GGUF に CPU/GPU、.qnn に HTP (QNN)、.neuron に Neuron Adapter を指定します。
+ *   切り替えるには新しいインスタンスでモデルを開き直してください。
  *
  * \~english
  * @brief Selects the backend for this instance before opening a model.
  * @param llm LLM instance
  * @param backend_idx Device index returned by ailiaLLMGetBackendCount/Name
  * @return AILIA_LLM_STATUS_SUCCESS on success, or AILIA_LLM_STATUS_INVALID_STATE after a model is opened.
- * @details Without a selection, the model format selects the backend automatically. HTP (QNN) accepts only .qnn; an explicit CPU/GPU selection rejects .qnn. Reopen the model in a new instance to switch.
+ * @details Without a selection, the model format selects the backend automatically.
+ *   For explicit selection, use CPU/GPU for GGUF, HTP (QNN) for .qnn,
+ *   and Neuron Adapter for .neuron. Reopen the model in a new instance to switch.
  */
 AILIA_LLM_API int ailiaLLMSetBackend(struct AILIALLM* llm, unsigned int backend_idx);
 
@@ -422,15 +426,14 @@ AILIA_LLM_API int ailiaLLMCreate(struct AILIALLM** llm);
  * \~japanese
  * @brief モデルファイルを読み込みます。
  * @param llm LLMオブジェクトポインタへのポインタ
- * @param path GGUFまたはailia QNNモデル（.qnn）のパス
+ * @param path GGUF、ailia QNN（.qnn）、または MediaTek Neuron Adapter（.neuron）モデルのパス
  * @param n_ctx コンテキスト長（0でモデルのデフォルト）
  * @return
  *   成功した場合は \ref AILIA_LLM_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
- *   GGUFまたは自己完結ailia QNNモデルを読み込みます。バックエンド未選択なら
- *   .qnnはHTPに、GGUFはCPU/GPUに自動振り分けされます。明示選択した場合は
- *   バックエンドとモデル形式の一致が必要です。.qnnではn_ctx=0を指定すると
- *   モデル内のコンテキスト長を使用します。
+ *   バックエンド未選択なら、GGUFはCPU/GPU、.qnnはHTP、.neuronはMediaTek NPUで実行します。
+ *   明示選択した場合はバックエンドとモデル形式の一致が必要です。
+ *   .qnnまたは.neuronでn_ctx=0を指定すると、パッケージのコンテキスト長を使用します。
  *   1つのLLMオブジェクトで開けるモデルは1つです。読込済みのオブジェクトで再度呼び出すと
  *   \ref AILIA_LLM_STATUS_INVALID_STATE を返し、読込済みのモデルはそのまま使用できます。
  *   別のモデルを開く場合は、ailiaLLMDestroyの後にailiaLLMCreateからやり直してください。
@@ -438,15 +441,14 @@ AILIA_LLM_API int ailiaLLMCreate(struct AILIALLM** llm);
  * \~english
  * @brief Open model file.
  * @param llm A pointer to the LLM instance pointer
- * @param path Path to a GGUF or self-contained .qnn model
- * @param n_ctx Context length for model (0 is model default）
+ * @param path Path to a GGUF, ailia QNN (.qnn), or MediaTek Neuron Adapter (.neuron) model
+ * @param n_ctx Context length for model (0 is model default)
  * @return
  *   If this function is successful, it returns  \ref AILIA_LLM_STATUS_SUCCESS , or an error code otherwise.
  * @details
- *   Opens a GGUF or self-contained ailia QNN model. Without an explicit backend
- *   selection, .qnn selects HTP and GGUF selects CPU/GPU automatically. An
- *   explicit selection must match the model format. For .qnn, n_ctx=0 uses
- *   the context length stored in the model.
+ *   By default, GGUF uses CPU/GPU, .qnn uses HTP, and .neuron uses the MediaTek NPU.
+ *   An explicit backend selection must match the model format.
+ *   For .qnn and .neuron, n_ctx=0 uses the context length stored in the package.
  *   An LLM instance opens one model. Calling this again on an instance with an
  *   open model returns \ref AILIA_LLM_STATUS_INVALID_STATE and keeps that model
  *   usable. To open another model, destroy the instance and create a new one.
@@ -456,21 +458,26 @@ AILIA_LLM_API int ailiaLLMOpenModelFileW(struct AILIALLM* llm, const wchar_t *pa
 
 /**
  * \~japanese
- * @brief MTPドラフトモデルを開き、生成をドラフト・本体検証経路に切り替えます。
+ * @brief MTP アシスタントを開き、ドラフトトークンの生成と検証を有効にします。
  * @param llm LLMオブジェクト
- * @param path 対応するGemma 4 assistant GGUF、またはQNN本体用assistant .qnnのパス（A: UTF-8、W: UTF-16）
- * @param n_draft ドラフトトークン数（1以上）。QNNでは最大3。
+ * @param path 本体に対応する MTP アシスタントのパス。GGUF、QNN（.qnn）、Neuron Adapter（.neuron）の
+ *   いずれかを本体に合わせて指定します（A: UTF-8、W: UTF-16）。
+ * @param n_draft ドラフトトークン数（1以上）。QNN では 1〜3 を指定します。
+ *   Neuron Adapter ではパッケージに応じた上限（最大3）まで使用します。
  * @details 本体を開いた後、プロンプト設定前に一度呼び出します。
- * CPU/GPU Gemma 4 GGUFとQNNのテキスト生成に対応します。
- * 指定数のドラフトと本体の1トークンを合わせて検証します。
+ * GGUF、QNN、Neuron Adapter の Gemma 4 モデルで利用できます。QNN と Neuron Adapter では
+ * MTP 対応の本体パッケージが必要です。本体モデルはアシスタントが提案したトークンを検証します。
  * \~english
  * @brief Open an MTP assistant and enable draft/target verification decoding.
  * @param llm LLM instance
- * @param path Path to a matching Gemma 4 assistant GGUF, or assistant .qnn for a QNN target (A: UTF-8, W: UTF-16)
- * @param n_draft Number of draft tokens (at least 1). QNN supports up to 3.
+ * @param path Path to the matching MTP assistant in the target's format
+ *   (GGUF, QNN .qnn, or Neuron Adapter .neuron). A takes UTF-8 and W takes UTF-16.
+ * @param n_draft Number of draft tokens (at least 1). For QNN, specify 1–3.
+ *   Neuron Adapter caps the count at the package limit, up to 3.
  * @details Call once after opening the target and before setting a prompt.
- * Supports text generation with CPU/GPU Gemma 4 GGUF and QNN models.
- * Verify the requested draft tokens together with one target token.
+ * Supports Gemma 4 models in GGUF, QNN, and Neuron Adapter formats.
+ * QNN and Neuron Adapter require an MTP-capable target package.
+ * The target model verifies the tokens proposed by the assistant.
  */
 AILIA_LLM_API int ailiaLLMOpenMtpModelFileA(struct AILIALLM* llm, const char *path, unsigned int n_draft);
 AILIA_LLM_API int ailiaLLMOpenMtpModelFileW(struct AILIALLM* llm, const wchar_t *path, unsigned int n_draft);
@@ -480,14 +487,14 @@ AILIA_LLM_API int ailiaLLMOpenMtpModelFileW(struct AILIALLM* llm, const wchar_t 
  * \~japanese
  * @brief コンテキストの長さを取得します。
  * @param llm   LLMオブジェクトポインタ
- * @param len  コンテキストの長さ
+ * @param context_size  コンテキストの長さ
  * @return
  *   成功した場合は \ref AILIA_LLM_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
  * @brief Gets the size of context.
  * @param llm   A LLM instance pointer
- * @param len  The length of context
+ * @param context_size  The length of context
  * @return
  *   If this function is successful, it returns  \ref AILIA_LLM_STATUS_SUCCESS , or an error code otherwise.
  */
@@ -751,19 +758,19 @@ AILIA_LLM_API void ailiaLLMDestroy(struct AILIALLM* llm);
  * \~japanese
  * @brief マルチモーダルプロジェクタファイルを読み込みます。
  * @param llm LLMオブジェクトポインタ
- * @param mmproj_path MMPROJ GGUFまたは自己完結ailia QNN projector（.qnn）のパス
+ * @param mmproj_path MMPROJ GGUF、QNN（.qnn）、または Neuron Adapter（.neuron）のプロジェクタファイルのパス
  * @return
  *   成功した場合は \ref AILIA_LLM_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   マルチモーダル機能を使用するには、先にailiaLLMOpenModelFileでテキストモデルを読み込み、
  *   その後でこの関数でマルチモーダルプロジェクタを読み込む必要があります。
- *   画像入力（VLM）には画像対応、音声入力（ALM）には音声対応のmmproj GGUF、
- *   または各入力用コンテキストを含む.qnnが必要です。
+ *   画像入力（VLM）には画像対応、音声入力（ALM）には音声対応のプロジェクタが必要です。
+ *   .neuron のプロジェクタは対応する Neuron Adapter のテキストモデルと組み合わせて使用します。
  *
  * \~english
  * @brief Load multimodal projector file.
  * @param llm A LLM instance pointer
- * @param mmproj_path Path to an MMPROJ GGUF or self-contained ailia QNN projector (.qnn)
+ * @param mmproj_path Path to a multimodal projector in MMPROJ GGUF, QNN (.qnn), or Neuron Adapter (.neuron) format
  * @return
  *   If this function is successful, it returns  \ref AILIA_LLM_STATUS_SUCCESS , or an error code otherwise.
  * @details
@@ -771,7 +778,7 @@ AILIA_LLM_API void ailiaLLMDestroy(struct AILIALLM* llm);
  *   then load the multimodal projector with this function. A .qnn projector
  *   includes its device-specific context and needs no separate GGUF. Image input
  *   (VLM) requires a vision-capable projector, while audio input (ALM) requires
- *   an audio-capable projector.
+ *   an audio-capable projector. Use a .neuron projector with its matching Neuron Adapter text model.
  */
 AILIA_LLM_API int ailiaLLMOpenMultimodalProjectorFileA(struct AILIALLM* llm, const char *mmproj_path);
 AILIA_LLM_API int ailiaLLMOpenMultimodalProjectorFileW(struct AILIALLM* llm, const wchar_t *mmproj_path);
@@ -987,6 +994,35 @@ AILIA_LLM_API int ailiaLLMGetResponseJson(struct AILIALLM* llm, char *json, unsi
  * a static diagnostic string. This getter does not load the QNN plug-in.
  */
 AILIA_LLM_API const char * ailiaLLMGetErrorDetail(struct AILIALLM * llm);
+
+/**
+ * \~japanese
+ * @brief 現在の端末の SoC に対応する NPU モデル識別名を取得します。
+ * @param model_name 識別名の格納先（例: "sm8475"、"mt6991"、"mt8391"）。
+ *   文字列はライブラリが所有します。呼び出し元で解放しないでください。
+ * @return 成功時は \ref AILIA_LLM_STATUS_SUCCESS を返します。NPU 検出が利用できない場合は
+ *   \ref AILIA_LLM_STATUS_UNIMPLEMENTED を、QNN で SoC を識別できない場合は
+ *   \ref AILIA_LLM_STATUS_OTHER_ERROR を返します。
+ * @details Qualcomm QNN と MediaTek Neuron Adapter に対応します。モデルの読み込み前に呼び出せます。
+ *   MediaTek の SoC ID を取得できれば、その識別名を返します。Android 11 以前などで取得できない場合は
+ *   QNN 対応ビルドであれば QNN の検出を試みます。
+ *   識別名の取得はモデルの配布状況や実行可否を保証しません。
+ *   この関数は \ref ailiaLLMGetErrorDetail の内容を更新しません。
+ *
+ * \~english
+ * @brief Gets the NPU model identifier for the current device's SoC.
+ * @param model_name Storage for the identifier (e.g. "sm8475", "mt6991", or "mt8391").
+ *   The library owns the returned string.
+ * @return \ref AILIA_LLM_STATUS_SUCCESS, \ref AILIA_LLM_STATUS_UNIMPLEMENTED when
+ *   NPU detection is unavailable, or \ref AILIA_LLM_STATUS_OTHER_ERROR for
+ *   QNN detection failures or SoCs unrecognized by QNN.
+ * @details Supports Qualcomm QNN and MediaTek Neuron Adapter. Call without opening a model.
+ *   Returns the MediaTek SoC identifier when available. If unavailable, for example on Android 11
+ *   or earlier, the library attempts QNN detection when built with QNN support.
+ *   An identifier does not guarantee that a model is available or can run on the device.
+ *   This function does not update \ref ailiaLLMGetErrorDetail.
+ */
+AILIA_LLM_API int ailiaLLMGetModelName(const char **model_name);
     
 /* QNN API */
 
