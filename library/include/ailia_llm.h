@@ -314,13 +314,13 @@ struct AILIALLM;
 
 /**
  * \~japanese
- * @brief 利用可能な計算環境（CPU、GPU、HTP (QNN)、Neuron Adapter）の数を取得します。
+ * @brief 利用可能な計算環境（CPU、GPU、HTP (QNN)、Neuron Adapter、Neutron）の数を取得します。
  * @param env_count 計算環境情報の数の格納先
  * @return
  *   成功した場合は \ref AILIA_LLM_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
- * @brief Gets the number of available compute backends (CPU, GPU, HTP (QNN), Neuron Adapter).
+ * @brief Gets the number of available compute backends (CPU, GPU, HTP (QNN), Neuron Adapter, Neutron).
  * @param env_count The storage location of the number of computational environment information
  * @return
  *   If this function is successful, it returns  \ref AILIA_LLM_STATUS_SUCCESS , or an error code otherwise.
@@ -367,6 +367,8 @@ AILIA_LLM_API int ailiaLLMGetBackendDeviceName(const char** name, unsigned int e
  * @return 成功時はAILIA_LLM_STATUS_SUCCESS。モデルを開いた後はAILIA_LLM_STATUS_INVALID_STATE。
  * @details 未指定の場合はモデル形式から自動選択します。明示的に選ぶ場合は、
  *   GGUF に CPU/GPU、.qnn に HTP (QNN)、.neuron に Neuron Adapter を指定します。
+ *   Linux ARM64 の NXP i.MX95 では、Gemma 4 E2B IT / E4B IT の Q4_K_M GGUF に Neutron を指定できます。
+ *   Neutron は自動選択されません。
  *   切り替えるには新しいインスタンスでモデルを開き直してください。
  *
  * \~english
@@ -376,7 +378,9 @@ AILIA_LLM_API int ailiaLLMGetBackendDeviceName(const char** name, unsigned int e
  * @return AILIA_LLM_STATUS_SUCCESS on success, or AILIA_LLM_STATUS_INVALID_STATE after a model is opened.
  * @details Without a selection, the model format selects the backend automatically.
  *   For explicit selection, use CPU/GPU for GGUF, HTP (QNN) for .qnn,
- *   and Neuron Adapter for .neuron. Reopen the model in a new instance to switch.
+ *   and Neuron Adapter for .neuron. On Linux ARM64 with NXP i.MX95, Neutron can be selected
+ *   for Gemma 4 E2B IT and E4B IT Q4_K_M GGUF models. Neutron is never selected automatically.
+ *   Reopen the model in a new instance to switch.
  */
 AILIA_LLM_API int ailiaLLMSetBackend(struct AILIALLM* llm, unsigned int backend_idx);
 
@@ -398,6 +402,45 @@ AILIA_LLM_API int ailiaLLMSetBackend(struct AILIALLM* llm, unsigned int backend_
  * If topology is unavailable, the existing core-count heuristic is used. Target decode/prefill, assistant and VLM/ALM CPU inference threads share this value.
  */
 AILIA_LLM_API int ailiaLLMSetNumThreads(struct AILIALLM* llm, unsigned int n_threads);
+
+/**
+ * \~japanese
+ * @brief GGUF の既定のメモリ設定を使用します。
+ * \~english
+ * @brief Use the default GGUF memory settings.
+ */
+#define AILIA_LLM_MEMORY_MODE_DEFAULT (0)
+
+/**
+ * \~japanese
+ * @brief GGUF の CPU 重みの再配置を無効にします。
+ * \~english
+ * @brief Disable CPU weight repacking for GGUF models.
+ */
+#define AILIA_LLM_MEMORY_MODE_LOW (1)
+
+/**
+ * \~japanese
+ * @brief メモリモードを設定します。
+ * @param llm LLMインスタンス
+ * @param mode AILIA_LLM_MEMORY_MODE_DEFAULT（既定）または AILIA_LLM_MEMORY_MODE_LOW
+ * @return 成功時は AILIA_LLM_STATUS_SUCCESS。引数が不正な場合は AILIA_LLM_STATUS_INVALID_ARGUMENT、
+ * モデルを開いた後は AILIA_LLM_STATUS_INVALID_STATE。
+ * @details ailiaLLMCreate でインスタンスを作成した後、モデルを開く前に呼び出してください。
+ * LOW は GGUF 本体と MTP アシスタントの CPU 重みの再配置を無効にし、追加メモリを抑えます。
+ * 推論速度や生成結果が変わる場合があります。QNN、Neuron、マルチモーダルプロジェクタには影響しません。
+ *
+ * \~english
+ * @brief Sets the memory mode.
+ * @param llm LLM instance
+ * @param mode AILIA_LLM_MEMORY_MODE_DEFAULT (default) or AILIA_LLM_MEMORY_MODE_LOW
+ * @return AILIA_LLM_STATUS_SUCCESS on success, AILIA_LLM_STATUS_INVALID_ARGUMENT for invalid arguments,
+ * or AILIA_LLM_STATUS_INVALID_STATE if a model is already open.
+ * @details Call this function after ailiaLLMCreate and before opening the model.
+ * LOW disables CPU weight repacking for the GGUF target and MTP assistant to reduce memory use.
+ * Speed and generated tokens may change. QNN, Neuron and multimodal projectors are unaffected.
+ */
+AILIA_LLM_API int ailiaLLMSetMemoryMode(struct AILIALLM* llm, unsigned int mode);
 
 /**
  * \~japanese
@@ -432,6 +475,8 @@ AILIA_LLM_API int ailiaLLMCreate(struct AILIALLM** llm);
  *   成功した場合は \ref AILIA_LLM_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   バックエンド未選択なら、GGUFはCPU/GPU、.qnnはHTP、.neuronはMediaTek NPUで実行します。
+ *   GGUFをNXP i.MX95のNPUで実行するには、先にailiaLLMSetBackendでNeutronを選択します。
+ *   Neutronではn_ctx=0で8192トークン、正の値で指定した長さを使用します。
  *   明示選択した場合はバックエンドとモデル形式の一致が必要です。
  *   .qnnまたは.neuronでn_ctx=0を指定すると、パッケージのコンテキスト長を使用します。
  *   1つのLLMオブジェクトで開けるモデルは1つです。読込済みのオブジェクトで再度呼び出すと
@@ -447,6 +492,8 @@ AILIA_LLM_API int ailiaLLMCreate(struct AILIALLM** llm);
  *   If this function is successful, it returns  \ref AILIA_LLM_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   By default, GGUF uses CPU/GPU, .qnn uses HTP, and .neuron uses the MediaTek NPU.
+ *   To run a GGUF on the NXP i.MX95 NPU, select Neutron with ailiaLLMSetBackend first.
+ *   Neutron uses 8192 tokens for n_ctx=0 or the requested length for a positive n_ctx.
  *   An explicit backend selection must match the model format.
  *   For .qnn and .neuron, n_ctx=0 uses the context length stored in the package.
  *   An LLM instance opens one model. Calling this again on an instance with an
@@ -998,12 +1045,12 @@ AILIA_LLM_API const char * ailiaLLMGetErrorDetail(struct AILIALLM * llm);
 /**
  * \~japanese
  * @brief 現在の端末の SoC に対応する NPU モデル識別名を取得します。
- * @param model_name 識別名の格納先（例: "sm8475"、"mt6991"、"mt8391"）。
+ * @param model_name 識別名の格納先（例: "sm8475"、"mt6991"、"mt8391"、"imx95"）。
  *   文字列はライブラリが所有します。呼び出し元で解放しないでください。
  * @return 成功時は \ref AILIA_LLM_STATUS_SUCCESS を返します。NPU 検出が利用できない場合は
  *   \ref AILIA_LLM_STATUS_UNIMPLEMENTED を、QNN で SoC を識別できない場合は
  *   \ref AILIA_LLM_STATUS_OTHER_ERROR を返します。
- * @details Qualcomm QNN と MediaTek Neuron Adapter に対応します。モデルの読み込み前に呼び出せます。
+ * @details Qualcomm QNN、MediaTek Neuron Adapter、NXP Neutron に対応します。モデルの読み込み前に呼び出せます。
  *   MediaTek の SoC ID を取得できれば、その識別名を返します。Android 11 以前などで取得できない場合は
  *   QNN 対応ビルドであれば QNN の検出を試みます。
  *   識別名の取得はモデルの配布状況や実行可否を保証しません。
@@ -1011,12 +1058,12 @@ AILIA_LLM_API const char * ailiaLLMGetErrorDetail(struct AILIALLM * llm);
  *
  * \~english
  * @brief Gets the NPU model identifier for the current device's SoC.
- * @param model_name Storage for the identifier (e.g. "sm8475", "mt6991", or "mt8391").
+ * @param model_name Storage for the identifier (e.g. "sm8475", "mt6991", "mt8391", or "imx95").
  *   The library owns the returned string.
  * @return \ref AILIA_LLM_STATUS_SUCCESS, \ref AILIA_LLM_STATUS_UNIMPLEMENTED when
  *   NPU detection is unavailable, or \ref AILIA_LLM_STATUS_OTHER_ERROR for
  *   QNN detection failures or SoCs unrecognized by QNN.
- * @details Supports Qualcomm QNN and MediaTek Neuron Adapter. Call without opening a model.
+ * @details Supports Qualcomm QNN, MediaTek Neuron Adapter and NXP Neutron. Call without opening a model.
  *   Returns the MediaTek SoC identifier when available. If unavailable, for example on Android 11
  *   or earlier, the library attempts QNN detection when built with QNN support.
  *   An identifier does not guarantee that a model is available or can run on the device.
