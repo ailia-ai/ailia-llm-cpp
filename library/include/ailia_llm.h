@@ -514,6 +514,7 @@ AILIA_LLM_API int ailiaLLMOpenModelFileW(struct AILIALLM* llm, const wchar_t *pa
  * @details 本体を開いた後、プロンプト設定前に一度呼び出します。
  * GGUF、QNN、Neuron Adapter の Gemma 4 モデルで利用できます。QNN と Neuron Adapter では
  * MTP 対応の本体パッケージが必要です。本体モデルはアシスタントが提案したトークンを検証します。
+ * 本体とアシスタントの両方に同じ反復ペナルティとサンプリング設定を適用します。
  * \~english
  * @brief Open an MTP assistant and enable draft/target verification decoding.
  * @param llm LLM instance
@@ -525,6 +526,7 @@ AILIA_LLM_API int ailiaLLMOpenModelFileW(struct AILIALLM* llm, const wchar_t *pa
  * Supports Gemma 4 models in GGUF, QNN, and Neuron Adapter formats.
  * QNN and Neuron Adapter require an MTP-capable target package.
  * The target model verifies the tokens proposed by the assistant.
+ * Both models use the same repetition penalty and sampling settings.
  */
 AILIA_LLM_API int ailiaLLMOpenMtpModelFileA(struct AILIALLM* llm, const char *path, unsigned int n_draft);
 AILIA_LLM_API int ailiaLLMOpenMtpModelFileW(struct AILIALLM* llm, const wchar_t *path, unsigned int n_draft);
@@ -577,6 +579,29 @@ AILIA_LLM_API int ailiaLLMGetContextSize(struct AILIALLM* llm, unsigned int *con
  *  apply from the next prompt; generation for the current prompt is unchanged.
  */
 AILIA_LLM_API int ailiaLLMSetSamplingParams(struct AILIALLM* llm, unsigned int top_k, float top_p, float temp, unsigned int dist);
+
+/**
+ * \~japanese
+ * @brief 反復ペナルティを設定します。
+ * @param llm LLMオブジェクト
+ * @param penalty 正の有限値。1.0（デフォルト）で無効、1より大きい値で反復を抑制します。
+ * @param last_n 対象とする直近のトークン数（0以上、0で無効）
+ * @return
+ *   成功した場合は \ref AILIA_LLM_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   次のプロンプトから、入力と生成済みテキストの両方を対象にします。
+ *
+ * \~english
+ * @brief Set the repetition penalty.
+ * @param llm LLM instance
+ * @param penalty Positive finite factor. Values above 1 discourage repetition. 1.0 (default) disables it.
+ * @param last_n Nonnegative number of recent tokens to consider (0 disables the penalty)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_LLM_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Starting with the next prompt, the penalty applies to both input and generated text.
+ */
+AILIA_LLM_API int ailiaLLMSetRepetitionPenalty(struct AILIALLM* llm, float penalty, int last_n);
 
 /**
  * \~japanese
@@ -1027,15 +1052,15 @@ AILIA_LLM_API int ailiaLLMGetResponseJson(struct AILIALLM* llm, char *json, unsi
 
 /**
  * \~japanese
- * @brief モデル読み込み・プロンプト設定・推論APIの直近のエラー詳細を返します。
+ * @brief 直近のエラー詳細を返します。
  * @return オブジェクト所有のUTF-8文字列。成功後は空文字列です。
- * @remark 次のモデル読み込み・プロンプト設定・推論API呼び出し、またはDestroyまで有効です。
+ * @remark 次にエラー詳細を更新するAPIを呼び出すか、Destroyするまで有効です。
  * QNNのエラーでは元の数値コード、失敗したAPI、取得可能な対象名を含みます。
  * 同じオブジェクトへの並列API呼び出しはサポートしません。
  * \~english
- * @brief Returns details of the last model-open, prompt-setup or generation error.
+ * @brief Returns details of the last error.
  * @return Object-owned UTF-8 string, empty after a successful operation.
- * @remark Valid until the next model-open, prompt-setup, generation call or Destroy.
+ * @remark Valid until the next call that updates the error details or until Destroy.
  * QNN failures include the original code, failing API and object name when available.
  * Concurrent calls on the same object are not supported. A null handle returns
  * a static diagnostic string. This getter does not load the QNN plug-in.
